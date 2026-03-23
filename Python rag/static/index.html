@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PyBook RAG — Learning Python</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet"/>
+<style>
+  :root{
+    --bg:#f6f8fc;--surface:#ffffff;--panel:#f1f5f9;--border:#dbe4f0;
+    --accent:#2563eb;--accent2:#7c3aed;--green:#16a34a;--red:#dc2626;
+    --text:#0f172a;--muted:#475569;--user-bg:#dbeafe;--bot-bg:#ffffff;
+    --code-bg:#eef2ff;--font-mono:'JetBrains Mono',monospace;
+    --font-display:'Syne',sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:var(--font-mono);
+    height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+  /* ── top bar ── */
+  header{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:14px 24px;border-bottom:1px solid var(--border);
+    background:var(--surface);flex-shrink:0;position:relative;z-index:10;
+  }
+  .logo{display:flex;align-items:center;gap:10px}
+  .logo-icon{width:32px;height:32px;background:linear-gradient(135deg,var(--accent2),var(--accent));
+    border-radius:8px;display:flex;align-items:center;justify-content:center;
+    font-size:16px;flex-shrink:0}
+  .logo-text{font-family:var(--font-display);font-weight:800;font-size:1.1rem;
+    background:linear-gradient(90deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent}
+  .logo-sub{font-size:.65rem;color:var(--muted);margin-top:1px}
+  .status-badge{display:flex;align-items:center;gap:6px;font-size:.72rem;
+    padding:5px 12px;border-radius:20px;border:1px solid var(--border);
+    background:var(--panel);cursor:default}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--muted);flex-shrink:0;
+    transition:background .4s}
+  .dot.ready{background:var(--green);box-shadow:0 0 6px var(--green)}
+  .dot.loading{background:var(--accent);animation:pulse 1s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+  /* ── layout ── */
+  .app{display:flex;flex:1;overflow:hidden}
+
+  /* ── sidebar ── */
+  aside{
+    width:280px;flex-shrink:0;border-right:1px solid var(--border);
+    background:var(--surface);display:flex;flex-direction:column;
+    padding:16px;gap:14px;overflow-y:auto
+  }
+  .section-title{font-size:.65rem;letter-spacing:.1em;color:var(--muted);
+    text-transform:uppercase;margin-bottom:6px}
+
+  /* Upload area */
+  .upload-zone{
+    border:1.5px dashed var(--border);border-radius:10px;
+    padding:18px 12px;text-align:center;cursor:pointer;
+    transition:border-color .2s,background .2s;position:relative
+  }
+  .upload-zone:hover{border-color:var(--accent);background:rgba(0,229,255,.04)}
+  .upload-zone input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+  .upload-icon{font-size:1.6rem;margin-bottom:6px}
+  .upload-text{font-size:.72rem;color:var(--muted)}
+  .upload-text strong{color:var(--accent);display:block;margin-bottom:2px}
+
+  /* Stats */
+  .stat-card{background:var(--panel);border:1px solid var(--border);border-radius:8px;
+    padding:12px;display:flex;flex-direction:column;gap:2px}
+  .stat-val{font-size:1.4rem;font-weight:700;color:var(--accent);
+    font-family:var(--font-display)}
+  .stat-label{font-size:.65rem;color:var(--muted)}
+
+  .stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .mode-select{width:100%;background:var(--panel);border:1px solid var(--border);
+    color:var(--text);border-radius:8px;padding:8px 10px;font-family:var(--font-mono);
+    font-size:.72rem;outline:none}
+
+  /* Source panel */
+  .source-list{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto}
+  .source-item{background:var(--panel);border:1px solid var(--border);
+    border-radius:6px;padding:9px 10px;font-size:.66rem;line-height:1.5;
+    border-left:2px solid var(--accent2)}
+  .source-score{color:var(--accent);font-weight:700;margin-bottom:2px}
+  .source-text{color:var(--muted)}
+
+  .empty-sources{font-size:.7rem;color:var(--muted);text-align:center;
+    padding:20px 0;opacity:.6}
+
+  /* Toast */
+  #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(60px);
+    background:var(--panel);border:1px solid var(--border);border-radius:8px;
+    padding:10px 20px;font-size:.78rem;transition:transform .3s ease;z-index:999;
+    pointer-events:none;display:flex;align-items:center;gap:8px}
+  #toast.show{transform:translateX(-50%) translateY(0)}
+  #toast.ok{border-color:var(--green);color:var(--green)}
+  #toast.err{border-color:var(--red);color:var(--red)}
+
+  /* ── chat area ── */
+  main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+
+  #messages{flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:14px}
+  #messages::-webkit-scrollbar{width:4px}
+  #messages::-webkit-scrollbar-track{background:transparent}
+  #messages::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+  /* Welcome */
+  .welcome{margin:auto;text-align:center;max-width:420px;padding:40px 20px}
+  .welcome-icon{font-size:3rem;margin-bottom:14px}
+  .welcome h2{font-family:var(--font-display);font-size:1.4rem;font-weight:800;
+    margin-bottom:8px}
+  .welcome p{font-size:.78rem;color:var(--muted);line-height:1.7}
+  .welcome .hint{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px;
+    justify-content:center}
+  .hint-chip{background:var(--panel);border:1px solid var(--border);border-radius:20px;
+    padding:6px 14px;font-size:.68rem;color:var(--muted);cursor:pointer;
+    transition:border-color .2s,color .2s}
+  .hint-chip:hover{border-color:var(--accent);color:var(--accent)}
+
+  /* Messages */
+  .msg{display:flex;gap:10px;max-width:820px;animation:fadeUp .25s ease}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .msg.user{align-self:flex-end;flex-direction:row-reverse}
+  .msg.bot{align-self:flex-start}
+
+  .avatar{width:30px;height:30px;border-radius:8px;flex-shrink:0;
+    display:flex;align-items:center;justify-content:center;font-size:.85rem}
+  .msg.user .avatar{background:linear-gradient(135deg,var(--accent2),#4f46e5)}
+  .msg.bot  .avatar{background:linear-gradient(135deg,#0891b2,var(--accent))}
+
+  .bubble{background:var(--bot-bg);border:1px solid var(--border);border-radius:12px;
+    padding:12px 15px;font-size:.8rem;line-height:1.7;max-width:680px}
+  .msg.user .bubble{background:var(--user-bg);border-color:#93c5fd}
+
+  /* Code blocks */
+  .bubble pre{background:var(--code-bg);border:1px solid var(--border);
+    border-radius:8px;padding:12px;margin:10px 0;overflow-x:auto}
+  .bubble code{font-family:var(--font-mono);font-size:.76rem;color:#7dd3fc}
+  .bubble p{margin-bottom:8px}
+  .bubble p:last-child{margin-bottom:0}
+  .bubble h1,.bubble h2,.bubble h3{font-family:var(--font-display);margin:8px 0 6px}
+  .bubble h1{font-size:1rem}
+  .bubble h2{font-size:.95rem}
+  .bubble h3{font-size:.88rem}
+  .bubble ul,.bubble ol{margin:6px 0 8px 18px}
+  .bubble li{margin:3px 0}
+
+  /* Thinking indicator */
+  .thinking .bubble{padding:14px 18px}
+  .dots{display:flex;gap:5px;align-items:center}
+  .dots span{width:6px;height:6px;border-radius:50%;background:var(--accent);
+    animation:bounce .8s infinite}
+  .dots span:nth-child(2){animation-delay:.15s}
+  .dots span:nth-child(3){animation-delay:.3s}
+  @keyframes bounce{0%,80%,100%{transform:scale(.8);opacity:.5}40%{transform:scale(1.2);opacity:1}}
+
+  /* ── input bar ── */
+  .input-area{
+    border-top:1px solid var(--border);padding:14px 20px;
+    background:var(--surface);display:flex;gap:10px;align-items:flex-end
+  }
+  textarea{
+    flex:1;background:var(--panel);border:1px solid var(--border);
+    color:var(--text);font-family:var(--font-mono);font-size:.8rem;
+    border-radius:10px;padding:11px 14px;resize:none;min-height:44px;max-height:130px;
+    outline:none;transition:border-color .2s;line-height:1.5
+  }
+  textarea:focus{border-color:var(--accent)}
+  textarea::placeholder{color:var(--muted)}
+  .send-btn{
+    width:44px;height:44px;border-radius:10px;border:none;cursor:pointer;
+    background:linear-gradient(135deg,var(--accent2),var(--accent));
+    display:flex;align-items:center;justify-content:center;flex-shrink:0;
+    font-size:1.1rem;transition:opacity .2s,transform .15s
+  }
+  .send-btn:hover{opacity:.85;transform:scale(1.05)}
+  .send-btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
+  .clear-btn{
+    width:44px;height:44px;border-radius:10px;border:1px solid var(--border);
+    background:var(--panel);color:var(--muted);cursor:pointer;
+    display:flex;align-items:center;justify-content:center;font-size:1rem;
+    transition:border-color .2s,color .2s;flex-shrink:0
+  }
+  .clear-btn:hover{border-color:var(--red);color:var(--red)}
+
+  /* Progress bar */
+  #progress{height:2px;background:var(--border);border-radius:1px;margin-top:8px;
+    overflow:hidden;display:none}
+  #progress.active{display:block}
+  #progress-bar{height:100%;width:0%;background:linear-gradient(90deg,var(--accent2),var(--accent));
+    transition:width .3s ease}
+
+  /* Scrollbar for sidebar */
+  aside::-webkit-scrollbar{width:3px}
+  aside::-webkit-scrollbar-thumb{background:var(--border)}
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🐍</div>
+    <div>
+      <div class="logo-text">PyBook RAG</div>
+      <div class="logo-sub">Learning Python · Vector-Powered Q&amp;A</div>
+    </div>
+  </div>
+  <div class="status-badge">
+    <div class="dot" id="status-dot"></div>
+    <span id="status-text">Connecting…</span>
+  </div>
+</header>
+
+<div class="app">
+  <!-- Sidebar -->
+  <aside>
+    <!-- Upload -->
+    <div>
+      <div class="section-title">📂 Index Book</div>
+      <div class="upload-zone" id="drop-zone">
+        <input type="file" id="file-input" accept=".txt,.pdf"/>
+        <div class="upload-icon">📖</div>
+        <div class="upload-text">
+          <strong>Click or drag &amp; drop</strong>
+          .txt or .pdf file
+        </div>
+      </div>
+      <div id="progress"><div id="progress-bar"></div></div>
+    </div>
+
+    <!-- Stats -->
+    <div>
+      <div class="section-title">📊 Store Stats</div>
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-val" id="chunk-count">—</div>
+          <div class="stat-label">Chunks indexed</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="model-label">mini</div>
+          <div class="stat-label">LLM model</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sources -->
+    <div style="flex:1;min-height:0">
+      <div class="section-title">🔍 Last Sources</div>
+      <div class="source-list" id="source-list">
+        <div class="empty-sources">Sources appear after your first question</div>
+      </div>
+    </div>
+
+    <!-- Output mode -->
+    <div>
+      <div class="section-title">📝 Output Mode</div>
+      <select id="output-mode" class="mode-select">
+        <option value="formatted">Formatted (headers/lists/bold)</option>
+        <option value="raw">Raw plain text</option>
+      </select>
+    </div>
+
+    <!-- Reset -->
+    <button onclick="resetStore()" style="background:transparent;border:1px solid var(--border);
+      color:var(--muted);border-radius:8px;padding:9px;font-family:var(--font-mono);
+      font-size:.7rem;cursor:pointer;transition:border-color .2s,color .2s"
+      onmouseenter="this.style.borderColor='var(--red)';this.style.color='var(--red)'"
+      onmouseleave="this.style.borderColor='var(--border)';this.style.color='var(--muted)'">
+      🗑 Reset Vector Store
+    </button>
+  </aside>
+
+  <!-- Chat -->
+  <main>
+    <div id="messages">
+      <div class="welcome" id="welcome">
+        <div class="welcome-icon">🐍</div>
+        <h2>Ask anything about Python</h2>
+        <p>Upload <em>Learning Python</em> on the left, then ask questions. 
+        The RAG pipeline will retrieve the most relevant passages and answer with GPT-4o-mini.</p>
+        <div class="hint">
+          <div class="hint-chip" onclick="ask('What are Python decorators?')">What are decorators?</div>
+          <div class="hint-chip" onclick="ask('Explain list comprehensions with examples')">List comprehensions</div>
+          <div class="hint-chip" onclick="ask('How does Python handle exceptions?')">Exception handling</div>
+          <div class="hint-chip" onclick="ask('What is the difference between a class and an object?')">Class vs object</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="input-area">
+      <button class="clear-btn" onclick="clearChat()" title="Clear chat">🗑</button>
+      <textarea id="input" placeholder="Ask about Python… (Shift+Enter for new line)" rows="1"
+        oninput="autoResize(this)" onkeydown="handleKey(event)"></textarea>
+      <button class="send-btn" id="send-btn" onclick="sendMessage()" title="Send">➤</button>
+    </div>
+  </main>
+</div>
+
+<div id="toast">⚡ Message</div>
+
+<script>
+const API = "";   // same origin
+let history = [];
+let thinking = null;
+let outputMode = "formatted";
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+async function fetchStatus(){
+  try{
+    const r = await fetch(`${API}/api/status`);
+    const d = await r.json();
+    document.getElementById("chunk-count").textContent = d.chunks_in_db.toLocaleString();
+    document.getElementById("model-label").textContent = d.model.includes("mini")?"mini":"4o";
+    const dot  = document.getElementById("status-dot");
+    const text = document.getElementById("status-text");
+    if(d.ready){
+      dot.className="dot ready"; text.textContent=`Ready · ${d.chunks_in_db} chunks`;
+    } else {
+      dot.className="dot"; text.textContent="Upload a book to begin";
+    }
+  }catch{
+    document.getElementById("status-dot").className="dot";
+    document.getElementById("status-text").textContent="Server unreachable";
+  }
+}
+fetchStatus();
+setInterval(fetchStatus, 15000);
+document.getElementById("output-mode").addEventListener("change", (e) => {
+  outputMode = e.target.value;
+});
+
+// ── Upload ────────────────────────────────────────────────────────────────────
+document.getElementById("file-input").addEventListener("change", e => {
+  if(e.target.files[0]) uploadFile(e.target.files[0]);
+});
+const dz = document.getElementById("drop-zone");
+dz.addEventListener("dragover", e => {e.preventDefault(); dz.style.borderColor="var(--accent)"});
+dz.addEventListener("dragleave", () => dz.style.borderColor="");
+dz.addEventListener("drop", e => {
+  e.preventDefault(); dz.style.borderColor="";
+  if(e.dataTransfer.files[0]) uploadFile(e.dataTransfer.files[0]);
+});
+
+async function uploadFile(file){
+  const prog = document.getElementById("progress");
+  const bar  = document.getElementById("progress-bar");
+  prog.classList.add("active"); bar.style.width="15%";
+  const dot  = document.getElementById("status-dot");
+  dot.className="dot loading";
+  document.getElementById("status-text").textContent="Indexing…";
+
+  // Fake progress animation while uploading
+  let pct = 15;
+  const tick = setInterval(()=>{
+    pct = Math.min(pct + Math.random()*8, 85);
+    bar.style.width = pct+"%";
+  }, 400);
+
+  const form = new FormData();
+  form.append("file", file);
+  try{
+    const r = await fetch(`${API}/api/upload`, {method:"POST", body:form});
+    const d = await r.json();
+    clearInterval(tick);
+    bar.style.width="100%";
+    setTimeout(()=>{prog.classList.remove("active"); bar.style.width="0%";},600);
+    if(r.ok){
+      toast(`✅ ${d.chunks_added} chunks indexed`, "ok");
+      fetchStatus();
+    } else {
+      toast(`❌ ${d.detail}`, "err");
+    }
+  }catch(e){
+    clearInterval(tick);
+    prog.classList.remove("active");
+    toast("❌ Upload failed", "err");
+  }
+}
+
+// ── Chat ──────────────────────────────────────────────────────────────────────
+function ask(q){ document.getElementById("input").value=q; sendMessage(); }
+
+async function sendMessage(){
+  const input = document.getElementById("input");
+  const msg   = input.value.trim();
+  if(!msg) return;
+
+  input.value=""; input.style.height="";
+  document.getElementById("send-btn").disabled = true;
+  hideWelcome();
+
+  addBubble("user", msg);
+  history.push({role:"user", content:msg});
+
+  thinking = addThinking();
+
+  try{
+    const r = await fetch(`${API}/api/chat`, {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({message: msg, history: history.slice(-8)})
+    });
+    const d = await r.json();
+    removeThinking();
+
+    if(r.ok){
+      addBubble("bot", d.answer);
+      history.push({role:"assistant", content:d.answer});
+      renderSources(d.sources);
+    } else {
+      addBubble("bot", `⚠️ ${d.detail}`);
+    }
+  }catch{
+    removeThinking();
+    addBubble("bot", "⚠️ Could not reach server. Is FastAPI running on port 8000?");
+  }
+  document.getElementById("send-btn").disabled = false;
+}
+
+function hideWelcome(){
+  const w = document.getElementById("welcome");
+  if(w) w.remove();
+}
+
+function addBubble(role, text){
+  const container = document.getElementById("messages");
+  const div = document.createElement("div");
+  div.className = `msg ${role}`;
+  const avatar = role==="user" ? "👤" : "🤖";
+  div.innerHTML = `
+    <div class="avatar">${avatar}</div>
+    <div class="bubble">${formatText(text)}</div>`;
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+  return div;
+}
+
+function addThinking(){
+  const container = document.getElementById("messages");
+  const div = document.createElement("div");
+  div.className = "msg bot thinking";
+  div.innerHTML = `<div class="avatar">🤖</div>
+    <div class="bubble"><div class="dots">
+      <span></span><span></span><span></span>
+    </div></div>`;
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+  return div;
+}
+function removeThinking(){ if(thinking){ thinking.remove(); thinking=null; }}
+
+function formatText(text){
+  return outputMode === "raw" ? formatRawText(text) : formatMarkdownText(text);
+}
+
+function formatRawText(text){
+  const cleaned = text
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+    .replace(/^\s*[-*]\s+/gm, "")
+    .replace(/^\s*\d+\.\s+/gm, "")
+    .replace(/\*\*(.*?)\*\*/g, "$1")
+    .replace(/\*(.*?)\*/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/```[\s\S]*?```/g, (m) => m.replace(/```/g, "").trim());
+  return cleaned
+    .split(/\n{2,}/)
+    .map(p => p.trim())
+    .filter(Boolean)
+    .map(p => `<p>${escHtml(p).replace(/\n/g,"<br>")}</p>`)
+    .join("");
+}
+
+function formatMarkdownText(text){
+  const codeBlocks = [];
+  text = text.replace(/```(\w*)\n([\s\S]*?)```/g, (_, _lang, code) => {
+    const token = `__CODE_BLOCK_${codeBlocks.length}__`;
+    codeBlocks.push(`<pre><code>${escHtml(code.trim())}</code></pre>`);
+    return token;
+  });
+
+  let out = escHtml(text);
+  out = out.replace(/^### (.+)$/gm, "<h3>$1</h3>");
+  out = out.replace(/^## (.+)$/gm, "<h2>$1</h2>");
+  out = out.replace(/^# (.+)$/gm, "<h1>$1</h1>");
+  out = out.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/`([^`]+)`/g, "<code>$1</code>");
+
+  out = out
+    .split("\n")
+    .map(line => {
+      if (/^\s*[-*]\s+/.test(line)) return `<li>${line.replace(/^\s*[-*]\s+/, "")}</li>`;
+      if (/^\s*\d+\.\s+/.test(line)) return `<li>${line.replace(/^\s*\d+\.\s+/, "")}</li>`;
+      if (line.trim() === "") return "";
+      if (/^<h[1-3]>/.test(line) || /^<li>/.test(line)) return line;
+      return `<p>${line}</p>`;
+    })
+    .join("");
+
+  out = out.replace(/(<li>.*?<\/li>)+/g, match => `<ul>${match}</ul>`);
+  codeBlocks.forEach((block, i) => {
+    out = out.replace(`__CODE_BLOCK_${i}__`, block);
+  });
+  return out;
+}
+function escHtml(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+function renderSources(sources){
+  const list = document.getElementById("source-list");
+  if(!sources||!sources.length){ list.innerHTML='<div class="empty-sources">No sources</div>'; return; }
+  list.innerHTML = sources.map(s=>`
+    <div class="source-item">
+      <div class="source-score">Chunk #${s.chunk_id} · score ${s.score}</div>
+      <div class="source-text">${escHtml(s.preview)}</div>
+    </div>`).join("");
+}
+
+function clearChat(){
+  history = [];
+  const msgs = document.getElementById("messages");
+  msgs.innerHTML = `<div class="welcome" id="welcome">
+    <div class="welcome-icon">🐍</div>
+    <h2>Ask anything about Python</h2>
+    <p>Upload <em>Learning Python</em> on the left, then ask questions.</p>
+    <div class="hint">
+      <div class="hint-chip" onclick="ask('What are Python decorators?')">What are decorators?</div>
+      <div class="hint-chip" onclick="ask('Explain list comprehensions with examples')">List comprehensions</div>
+      <div class="hint-chip" onclick="ask('How does Python handle exceptions?')">Exception handling</div>
+    </div>
+  </div>`;
+  document.getElementById("source-list").innerHTML='<div class="empty-sources">Sources appear after your first question</div>';
+}
+
+async function resetStore(){
+  if(!confirm("Clear the entire vector store? You will need to re-upload your book.")) return;
+  const r = await fetch(`${API}/api/reset`, {method:"DELETE"});
+  if(r.ok){ toast("🗑 Vector store cleared","ok"); fetchStatus(); }
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function handleKey(e){
+  if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage();}
+}
+function autoResize(el){
+  el.style.height="auto";
+  el.style.height=Math.min(el.scrollHeight,130)+"px";
+}
+function toast(msg, type="ok"){
+  const el = document.getElementById("toast");
+  el.textContent=msg; el.className="show "+(type||"");
+  setTimeout(()=>el.className="",2800);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+.env
+vector_store.pkl
+__pycache__/
+*.pyc
+.venv/
+venv/
